@@ -133,6 +133,13 @@ function resolvePeriod(cfg, now) {
   };
 }
 
+/** 알림 이메일은 쉼표로 여러 명을 받을 수 있다. 형식이 틀린 주소는 걸러낸다. */
+function parseEmails(text) {
+  return parseList(text).filter(function (email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  });
+}
+
 function buildEmailHtml(rows) {
   var trs = rows.map(function (r) {
     var title = escapeHtml(r.title);
@@ -238,6 +245,7 @@ function readSettings() {
     minPrice: Number(map['최소추정가격'] || 0),
     kinds: parseList(map['업무구분']).filter(function (k) { return OPS[k]; }),
     email: String(map['알림이메일'] || '').trim(),
+    emails: parseEmails(map['알림이메일']),
     days: Math.min(Math.max(Number(map['조회일수'] || 2), 1), 7),
     dateDiv: String(map['일자구분'] || 'posted').trim() === 'opening' ? 'opening' : 'posted',
     dateMode: String(map['기간방식'] || 'auto').trim() === 'manual' ? 'manual' : 'auto',
@@ -301,14 +309,14 @@ function fetchWithRetry(url) {
 /** 이메일 발송 경로만 따로 시험할 때 쓴다 (기준선 실행은 메일을 보내지 않으므로). */
 function sendTestEmail() {
   var cfg = readSettings();
-  if (!cfg.email) throw new Error('알림 이메일이 설정되지 않았습니다.');
+  if (!cfg.emails.length) throw new Error('알림 이메일이 설정되지 않았습니다.');
   MailApp.sendEmail({
-    to: cfg.email,
+    to: cfg.emails.join(','),
     subject: '[나라장터] 테스트 메일',
     htmlBody: '<p>나라장터 맞춤 입찰공고 알림의 테스트 메일입니다. ' +
       '이 메일이 보이면 자동 알림 발송 경로가 정상입니다.</p>'
   });
-  return { sentTo: cfg.email };
+  return { sentTo: cfg.emails.join(', ') };
 }
 
 function run() {
@@ -354,9 +362,9 @@ function run() {
         r.posted, r.closes, r.price, r.url, stamp];
     });
     list.getRange(list.getLastRow() + 1, 1, values.length, HEADERS.length).setValues(values);
-    if (cfg.email && shouldSendEmail(isFirstRun, newRows.length)) {
+    if (cfg.emails.length && shouldSendEmail(isFirstRun, newRows.length)) {
       MailApp.sendEmail({
-        to: cfg.email,
+        to: cfg.emails.join(','),
         subject: '[나라장터] 신규 공고 ' + newRows.length + '건 (' +
           Utilities.formatDate(now, 'Asia/Seoul', 'MM/dd') + ')',
         htmlBody: buildEmailHtml(newRows)

@@ -11,7 +11,7 @@ vm.createContext(sandbox);
 vm.runInContext(source, sandbox);
 const {
   parseList, normalizeItem, isExcluded, meetsMinPrice, dedupeRows,
-  filterRows, normalizeId, shouldSendEmail, formatPrice, buildEmailHtml, extractItems, resolvePeriod
+  filterRows, normalizeId, shouldSendEmail, formatPrice, buildEmailHtml, extractItems, resolvePeriod, parseEmails
 } = sandbox;
 
 const item = (overrides = {}) => ({
@@ -134,4 +134,11 @@ test('resolvePeriod 직접 지정: 종료일이 빠르면 오류', () => {
   assert.throws(() => resolvePeriod(
     { dateMode: 'manual', beginDate: '2026-12-07', endDate: '2026-12-01' },
     new Date('2026-12-15T18:00:00')), /빠릅니다/);
+});
+
+test('parseEmails: 쉼표로 여러 명, 잘못된 주소 제외', () => {
+  assert.deepEqual(
+    parseEmails('a@company.co.kr, b@company.co.kr, 잘못된주소, c@d.co'),
+    ['a@company.co.kr', 'b@company.co.kr', 'c@d.co']);
+  assert.deepEqual(parseEmails(''), []);
 });
