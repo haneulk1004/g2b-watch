@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>나라장터 맞춤 입찰공고 알림</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Malgun Gothic", sans-serif;
+         margin: 0; padding: 20px; line-height: 1.5; }
+  main { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { opacity: .75; margin: 0 0 20px; font-size: 14px; }
+  .card { border: 1px solid #8884; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px 10px; border: 1px solid #8886;
+                  border-radius: 8px; font-size: 14px; background: transparent; color: inherit; }
+  .hint { font-size: 12px; opacity: .7; margin-top: 4px; }
+  button { padding: 10px 18px; border: 0; border-radius: 8px; font-size: 15px;
+           font-weight: 700; cursor: pointer; background: #2563eb; color: #fff; }
+  button.secondary { background: #8883; color: inherit; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  #status { font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #8883; vertical-align: top; }
+  th { white-space: nowrap; }
+  .new { background: #dc2626; color: #fff; border-radius: 4px;
+         padding: 1px 5px; font-size: 11px; font-weight: 700; margin-right: 4px; }
+  .price, .date { white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; margin-bottom: 10px; }
+  .stats b { font-size: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>나라장터 맞춤 입찰공고 알림</h1>
+  <p class="sub">키워드에 맞는 새 공고만 골라 보여줍니다. API 키는 이 브라우저에만 저장되고 서버로 전송되지 않습니다.</p>
+
+  <section class="card">
+    <div class="grid">
+      <div>
+        <label for="apiKey">공공데이터포털 인증키 (Decoding)</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="Decoding 키 붙여넣기">
+        <div class="hint">data.go.kr 마이페이지 &gt; 개인 API 인증키에서 복사</div>
+      </div>
+      <div>
+        <label for="keywords">키워드 (쉼표 구분)</label>
+        <input id="keywords" value="홈페이지, 유지보수">
+      </div>
+      <div>
+        <label for="excludes">제외어 (쉼표 구분)</label>
+        <input id="excludes" value="공사, 물품, 구매">
+      </div>
+      <div>
+        <label for="minPrice">최소 추정가격 (원)</label>
+        <input id="minPrice" type="number" value="20000000" min="0" step="1000000">
+      </div>
+      <div>
+        <label for="kind">업무구분</label>
+        <select id="kind">
+          <option value="servc" selected>용역</option>
+          <option value="thng">물품</option>
+          <option value="cnstwk">공사</option>
+          <option value="frgcpt">외자</option>
+        </select>
+      </div>
+      <div>
+        <label for="days">조회 기간</label>
+        <select id="days">
+          <option value="1">최근 1일</option>
+          <option value="2" selected>최근 2일</option>
+          <option value="3">최근 3일</option>
+          <option value="7">최근 7일</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <button id="runBtn" type="button">공고 확인</button>
+      <button id="csvBtn" type="button" class="secondary" disabled>CSV 다운로드</button>
+      <span id="status"></span>
+    </div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <div class="stats">
+      <span>조건 일치 <b id="statTotal">0</b>건</span>
+      <span>새 공고 <b id="statNew">0</b>건</span>
+      <span id="statTime"></span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th>구분</th><th>키워드</th><th>공고명</th><th>공고기관</th>
+          <th>추정가격</th><th>게시</th><th>마감</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="hint">중요한 공고는 나라장터 원문을 꼭 확인하세요. 이 페이지를 열어 둔 동안에만 조회가 동작합니다.
+    자동 이메일 알림이 필요하면 백엔드(Apps Script/서버) 연동 버전이 필요합니다.</p>
+  </section>
+</main>
+
+<script>
+'use strict';
+var API_BASE = 'https://apis.data.go.kr/1230000/ad/BidPublicInfoService02';
+var OPS = {
+  servc: { label: '용역', op: 'getBidPblancListInfoServcPPSSrch02' },
+  thng: { label: '물품', op: 'getBidPblancListInfoThngPPSSrch02' },
+  cnstwk: { label: '공사', op: 'getBidPblancListInfoCnstwkPPSSrch02' },
+  frgcpt: { label: '외자', op: 'getBidPblancListInfoFrgcptPPSSrch02' }
+};
+var SETTINGS_KEY = 'g2b-settings';
+var SEEN_KEY = 'g2b-seen-ids';
+var lastRows = [];
+
+function parseList(text) {
+  return String(text || '').split(/[,\n]/).map(function (s) { return s.trim(); })
+    .filter(function (s) { return s.length > 0; });
+}
+function normalizeItem(item, kind, keyword) {
+  return {
+    id: String(item.bidNtceNo || '') + '-' + String(item.bidNtceOrd || ''),
+    kind: OPS[kind].label, keyword: keyword,
+    title: item.bidNtceNm || '', org: item.ntceInsttNm || '',
+    posted: item.bidNtceDt || '', closes: item.bidClseDt || '',
+    price: item.presmptPrce || item.asignBdgtAmt || '',
+    url: item.bidNtceDtlUrl || item.bidNtceUrl || ''
+  };
+}
+function isExcluded(row, excludes) {
+  var text = (row.title + ' ' + row.org).toLowerCase();
+  return excludes.some(function (x) { return text.indexOf(x.toLowerCase()) !== -1; });
+}
+function meetsMinPrice(row, minPrice) {
+  if (!minPrice || minPrice <= 0) return true;
+  var price = Number(row.price);
+  if (!price || isNaN(price)) return true;
+  return price >= minPrice;
+}
+function dedupeRows(rows) {
+  var byId = {}, order = [];
+  rows.forEach(function (row) {
+    if (!byId[row.id]) { byId[row.id] = row; order.push(row.id); }
+    else {
+      var kws = parseList(byId[row.id].keyword);
+      if (kws.indexOf(row.keyword) === -1) byId[row.id].keyword = kws.concat([row.keyword]).join(', ');
+    }
+  });
+  return order.map(function (id) { return byId[id]; });
+}
+function formatPrice(price) {
+  var n = Number(price);
+  return (!price || isNaN(n)) ? '-' : n.toLocaleString('ko-KR') + '원';
+}
+function ymdhm(date) {
+  function p(n) { return String(n).padStart(2, '0'); }
+  return date.getFullYear() + p(date.getMonth() + 1) + p(date.getDate()) +
+         p(date.getHours()) + p(date.getMinutes());
+}
+
+async function fetchKind(kind, keyword, begin, end, apiKey) {
+  var rows = [], page = 1, numOfRows = 100;
+  while (true) {
+    var params = new URLSearchParams({
+      serviceKey: apiKey, numOfRows: numOfRows, pageNo: page, type: 'json',
+      inqryDiv: '1', inqryBgnDt: begin, inqryEndDt: end, bidNtceNm: keyword
+    });
+    var res = await fetch(API_BASE + '/' + OPS[kind].op + '?' + params.toString());
+    if (!res.ok) throw new Error('API 오류 HTTP ' + res.status + ' (인증키를 확인하세요)');
+    var data = await res.json();
+    var resp = data.response || data;
+    var code = String((resp.header || {}).resultCode || '');
+    if (code === '03') break;
+    if (code !== '00') throw new Error('API 오류 ' + code + ': ' + ((resp.header || {}).resultMsg || ''));
+    var body = resp.body || {};
+    var items = body.items || [];
+    if (!Array.isArray(items)) items = items.item || [];
+    if (!Array.isArray(items)) items = [items];
+    items.forEach(function (item) { rows.push(normalizeItem(item, kind, keyword)); });
+    if (page * numOfRows >= Number(body.totalCount || 0) || items.length === 0) break;
+    page++;
+  }
+  return rows;
+}
+
+function loadSettings() {
+  try {
+    var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    ['apiKey', 'keywords', 'excludes', 'minPrice', 'kind', 'days'].forEach(function (id) {
+      if (saved[id] !== undefined && saved[id] !== '') document.getElementById(id).value = saved[id];
+    });
+  } catch (e) { /* 저장값이 깨졌으면 기본값 사용 */ }
+}
+function saveSettings() {
+  var saved = {};
+  ['apiKey', 'keywords', 'excludes', 'minPrice', 'kind', 'days'].forEach(function (id) {
+    saved[id] = document.getElementById(id).value;
+  });
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+}
+
+async function run() {
+  var btn = document.getElementById('runBtn');
+  var status = document.getElementById('status');
+  var apiKey = document.getElementById('apiKey').value.trim();
+  var keywords = parseList(document.getElementById('keywords').value);
+  var excludes = parseList(document.getElementById('excludes').value);
+  var minPrice = Number(document.getElementById('minPrice').value || 0);
+  var kind = document.getElementById('kind').value;
+  var days = Number(document.getElementById('days').value);
+  if (!apiKey) { status.textContent = '인증키를 먼저 넣어주세요.'; return; }
+  if (keywords.length === 0) { status.textContent = '키워드를 하나 이상 넣어주세요.'; return; }
+  saveSettings();
+  btn.disabled = true;
+  status.textContent = '조회 중...';
+  try {
+    var now = new Date();
+    var begin = ymdhm(new Date(now.getTime() - days * 24 * 60 * 60 * 1000));
+    var end = ymdhm(now);
+    var found = [];
+    for (var i = 0; i < keywords.length; i++) {
+      found = found.concat(await fetchKind(kind, keywords[i], begin, end, apiKey));
+    }
+    var rows = dedupeRows(found.filter(function (row) {
+      return !isExcluded(row, excludes) && meetsMinPrice(row, minPrice);
+    }));
+    rows.sort(function (a, b) { return String(b.posted).localeCompare(String(a.posted)); });
+
+    var seen = {};
+    try { JSON.parse(localStorage.getItem(SEEN_KEY) || '[]').forEach(function (id) { seen[id] = true; }); }
+    catch (e) { seen = {}; }
+    var isFirstRun = Object.keys(seen).length === 0;
+    var newCount = 0;
+    var tbody = document.getElementById('tbody');
+    tbody.innerHTML = '';
+    rows.forEach(function (row) {
+      var isNew = !isFirstRun && !seen[row.id];
+      if (isNew) newCount++;
+      var tr = document.createElement('tr');
+      var titleCell = document.createElement('td');
+      if (isNew) {
+        var badge = document.createElement('span');
+        badge.className = 'new'; badge.textContent = 'NEW';
+        titleCell.appendChild(badge);
+      }
+      if (row.url) {
+        var a = document.createElement('a');
+        a.href = row.url; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = row.title;
+        titleCell.appendChild(a);
+      } else {
+        titleCell.appendChild(document.createTextNode(row.title));
+      }
+      [row.kind, row.keyword].forEach(function (text) {
+        var td = document.createElement('td'); td.textContent = text; tr.appendChild(td);
+      });
+      tr.appendChild(titleCell);
+      var org = document.createElement('td'); org.textContent = row.org; tr.appendChild(org);
+      var price = document.createElement('td');
+      price.className = 'price'; price.textContent = formatPrice(row.price); tr.appendChild(price);
+      [row.posted, row.closes].forEach(function (text) {
+        var td = document.createElement('td');
+        td.className = 'date'; td.textContent = text; tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    localStorage.setItem(SEEN_KEY, JSON.stringify(rows.map(function (r) { return r.id; })));
+    lastRows = rows;
+    document.getElementById('statTotal').textContent = rows.length;
+    document.getElementById('statNew').textContent = isFirstRun ? 0 : newCount;
+    document.getElementById('statTime').textContent =
+      '조회 ' + now.toLocaleString('ko-KR') + (isFirstRun ? ' (첫 조회: 기준선 저장)' : '');
+    document.getElementById('resultCard').hidden = false;
+    document.getElementById('csvBtn').disabled = rows.length === 0;
+    status.textContent = '완료';
+  } catch (e) {
+    status.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function downloadCsv() {
+  var lines = [['구분', '키워드', '공고명', '공고기관', '추정가격', '게시일시', '마감일시', '공고링크']];
+  lastRows.forEach(function (r) {
+    lines.push([r.kind, r.keyword, r.title, r.org, r.price, r.posted, r.closes, r.url]);
+  });
+  var csv = '\uFEFF' + lines.map(function (line) {
+    return line.map(function (cell) {
+      return '"' + String(cell || '').replace(/"/g, '""') + '"';
+    }).join(',');
+  }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '나라장터_공고_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+document.getElementById('runBtn').addEventListener('click', run);
+document.getElementById('csvBtn').addEventListener('click', downloadCsv);
+loadSettings();
+</script>
+</body>
+</html>

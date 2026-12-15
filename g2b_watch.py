@@ -29,12 +29,12 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 
-BASE = "http://apis.data.go.kr/1230000/ad/BidPublicInfoService"
+BASE = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02"
 OPS = {
-    "servc": ("용역", "getBidPblancListInfoServcPPSSrch"),
-    "thng": ("물품", "getBidPblancListInfoThngPPSSrch"),
-    "cnstwk": ("공사", "getBidPblancListInfoCnstwkPPSSrch"),
-    "frgcpt": ("외자", "getBidPblancListInfoFrgcptPPSSrch"),
+    "servc": ("용역", "getBidPblancListInfoServcPPSSrch02"),
+    "thng": ("물품", "getBidPblancListInfoThngPPSSrch02"),
+    "cnstwk": ("공사", "getBidPblancListInfoCnstwkPPSSrch02"),
+    "frgcpt": ("외자", "getBidPblancListInfoFrgcptPPSSrch02"),
 }
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "config.json"

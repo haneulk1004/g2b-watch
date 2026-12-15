@@ -58,3 +58,17 @@ Windows 작업 스케줄러나 cron에 `python g2b_watch.py run`을 등록하면
 - 공고명 검색은 API 쪽에서 단순 부분일치입니다. 제외어를 직접 관리해야 합니다.
 - 입찰공고만 다룹니다. 사전규격, 발주계획, 낙찰결과는 별도 API입니다.
 - 엔드포인트와 파라미터는 조달청 API 명세 변경에 따라 달라질 수 있으므로, 오류 시 활용신청 상세 페이지의 명세를 확인하세요.
+
+## 웹사이트 버전 (Apps Script)
+
+시트 화면 대신 웹사이트에서 설정하고, 하루 2회 자동 이메일 알림을 받는 버전입니다.
+
+- `apps-script/Code.gs` — 조회·필터·이메일 엔진
+- `apps-script/WebApp.gs` — 웹사이트 화면용 서버 함수
+- `apps-script/Index.html` — 웹사이트 화면
+- `apps-script/appsscript.json` — 웹앱 배포 설정
+- `web/index.html` — 서버 없이 브라우저에서 바로 조회하는 HTML 버전
+- `test/code.test.js` — 로직 테스트 (`node --test test/*.test.js`)
+- `배포-안내.md` — 설치·배포 순서
+
+2026-12-15 라이브 확인: API 엔드포인트는 `BidPublicInfoService02`와 오퍼레이션 `02` 접미사를 사용합니다.
