@@ -104,6 +104,35 @@ function shouldSendEmail(isFirstRun, newCount) {
   return !isFirstRun && newCount > 0;
 }
 
+/**
+ * 조회 기간을 정한다. 나라장터 API는 한 번에 최대 7일까지만 조회된다.
+ * - auto: 오늘 기준 최근 N일 (자동 알림용)
+ * - manual: 시작일~종료일 직접 지정 (최대 7일, 넘으면 오류)
+ * 날짜 문자열은 'yyyy-MM-dd'. 반환 begin/end는 'yyyyMMddHHmm'.
+ */
+function resolvePeriod(cfg, now) {
+  function fmt(d) {
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+      pad(d.getHours()) + pad(d.getMinutes());
+  }
+  if (cfg.dateMode === 'manual' && cfg.beginDate && cfg.endDate) {
+    var begin = new Date(cfg.beginDate + 'T00:00:00');
+    var end = new Date(cfg.endDate + 'T23:59:00');
+    if (isNaN(begin) || isNaN(end)) throw new Error('조회 기간 날짜 형식이 잘못됐습니다.');
+    if (end < begin) throw new Error('조회 종료일이 시작일보다 빠릅니다.');
+    if ((end - begin) / 86400000 > 7) {
+      throw new Error('나라장터 API는 한 번에 최대 7일까지만 조회할 수 있습니다. 기간을 7일 이내로 줄여 주세요.');
+    }
+    return { begin: fmt(begin), end: fmt(end) };
+  }
+  var days = Math.min(Math.max(Number(cfg.days || 2), 1), 7);
+  return {
+    begin: fmt(new Date(now.getTime() - days * 86400000)),
+    end: fmt(now)
+  };
+}
+
 function buildEmailHtml(rows) {
   var trs = rows.map(function (r) {
     var title = escapeHtml(r.title);
@@ -161,7 +190,7 @@ function setup() {
   PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
   var settings = ss.getSheetByName('설정') || ss.insertSheet('설정');
   if (settings.getLastRow() === 0) {
-    settings.getRange(1, 1, 8, 2).setValues([
+    settings.getRange(1, 1, 12, 2).setValues([
       ['항목', '값'],
       ['서비스키', '공공데이터포털 Decoding 키를 여기에 붙여넣으세요'],
       ['키워드', '홈페이지, 유지보수'],
@@ -169,7 +198,11 @@ function setup() {
       ['최소추정가격', 0],
       ['업무구분', 'servc'],
       ['알림이메일', Session.getActiveUser().getEmail()],
-      ['조회일수', 2]
+      ['조회일수', 2],
+      ['일자구분', 'posted'],
+      ['기간방식', 'auto'],
+      ['조회시작일', ''],
+      ['조회종료일', '']
     ]);
     settings.setColumnWidth(1, 140);
     settings.setColumnWidth(2, 420);
@@ -205,11 +238,23 @@ function readSettings() {
     minPrice: Number(map['최소추정가격'] || 0),
     kinds: parseList(map['업무구분']).filter(function (k) { return OPS[k]; }),
     email: String(map['알림이메일'] || '').trim(),
-    days: Math.min(Math.max(Number(map['조회일수'] || 2), 1), 7)
+    days: Math.min(Math.max(Number(map['조회일수'] || 2), 1), 7),
+    dateDiv: String(map['일자구분'] || 'posted').trim() === 'opening' ? 'opening' : 'posted',
+    dateMode: String(map['기간방식'] || 'auto').trim() === 'manual' ? 'manual' : 'auto',
+    beginDate: formatDateCell(map['조회시작일']),
+    endDate: formatDateCell(map['조회종료일'])
   };
 }
 
-function fetchKind(kind, keyword, begin, end, serviceKey) {
+function formatDateCell(value) {
+  if (!value) return '';
+  if (value instanceof Date) {
+    return Utilities.formatDate(value, 'Asia/Seoul', 'yyyy-MM-dd');
+  }
+  return String(value).trim().slice(0, 10);
+}
+
+function fetchKind(kind, keyword, begin, end, serviceKey, dateDiv) {
   var rows = [];
   var page = 1;
   var numOfRows = 100;
@@ -219,7 +264,8 @@ function fetchKind(kind, keyword, begin, end, serviceKey) {
       numOfRows: numOfRows,
       pageNo: page,
       type: 'json',
-      inqryDiv: '1',
+      // 1: 공고게시일시, 2: 개찰일시 (나라장터 일자구분과 동일)
+      inqryDiv: dateDiv === 'opening' ? '2' : '1',
       inqryBgnDt: begin,
       inqryEndDt: end,
       bidNtceNm: keyword
@@ -269,17 +315,16 @@ function run() {
   var ss = getSpreadsheet();
   var cfg = readSettings();
   var now = new Date();
-  var begin = Utilities.formatDate(
-    new Date(now.getTime() - cfg.days * 24 * 60 * 60 * 1000),
-    'Asia/Seoul', 'yyyyMMddHHmm');
-  var end = Utilities.formatDate(now, 'Asia/Seoul', 'yyyyMMddHHmm');
+  var period = resolvePeriod(cfg, now);
+  var begin = period.begin;
+  var end = period.end;
 
   var found = [];
   var errors = [];
   cfg.kinds.forEach(function (kind) {
     cfg.keywords.forEach(function (keyword) {
       try {
-        found = found.concat(fetchKind(kind, keyword, begin, end, cfg.serviceKey));
+        found = found.concat(fetchKind(kind, keyword, begin, end, cfg.serviceKey, cfg.dateDiv));
       } catch (e) {
         // 키워드 하나가 실패해도 나머지는 계속 진행한다
         errors.push(kind + '/' + keyword + ': ' + e.message);

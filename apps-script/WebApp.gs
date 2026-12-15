@@ -18,7 +18,7 @@ function doGet() {
 
 function getDashboardData() {
   var cfg = readSettings();
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = getSpreadsheet();
   var list = ss.getSheetByName('공고목록');
   var rows = [];
   if (list && list.getLastRow() > 1) {
@@ -45,7 +45,11 @@ function getDashboardData() {
       minPrice: cfg.minPrice,
       kinds: cfg.kinds.join(', '),
       email: cfg.email,
-      days: cfg.days
+      days: cfg.days,
+      dateDiv: cfg.dateDiv,
+      dateMode: cfg.dateMode,
+      beginDate: cfg.beginDate,
+      endDate: cfg.endDate
     },
     rows: rows,
     lastLog: lastLog
@@ -53,8 +57,8 @@ function getDashboardData() {
 }
 
 function saveSettingsFromWeb(form) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('설정');
-  if (!sheet) { setup(); sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('설정'); }
+  var sheet = getSpreadsheet().getSheetByName('설정');
+  if (!sheet) { setup(); sheet = getSpreadsheet().getSheetByName('설정'); }
   var labels = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues()
     .map(function (r) { return String(r[0]).trim(); });
   function setValue(label, value) {
@@ -75,6 +79,10 @@ function saveSettingsFromWeb(form) {
   setValue('업무구분', form.kinds || 'servc');
   setValue('알림이메일', form.email || '');
   setValue('조회일수', Math.min(Math.max(Number(form.days || 2), 1), 7));
+  setValue('일자구분', form.dateDiv === 'opening' ? 'opening' : 'posted');
+  setValue('기간방식', form.dateMode === 'manual' ? 'manual' : 'auto');
+  setValue('조회시작일', form.beginDate || '');
+  setValue('조회종료일', form.endDate || '');
   return getDashboardData();
 }
 
@@ -86,4 +94,9 @@ function runFromWeb() {
 function enableAutoAlert() {
   setup();
   return getDashboardData();
+}
+
+function sendTestEmailFromWeb() {
+  var result = sendTestEmail();
+  return { result: { added: 0, sentTo: result.sentTo }, data: getDashboardData() };
 }

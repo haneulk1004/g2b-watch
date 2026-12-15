@@ -11,7 +11,7 @@ vm.createContext(sandbox);
 vm.runInContext(source, sandbox);
 const {
   parseList, normalizeItem, isExcluded, meetsMinPrice, dedupeRows,
-  filterRows, normalizeId, shouldSendEmail, formatPrice, buildEmailHtml, extractItems
+  filterRows, normalizeId, shouldSendEmail, formatPrice, buildEmailHtml, extractItems, resolvePeriod
 } = sandbox;
 
 const item = (overrides = {}) => ({
@@ -107,4 +107,31 @@ test('shouldSendEmail: 첫 실행은 기준선만 쌓고 메일 없음', () => {
   assert.strictEqual(shouldSendEmail(true, 331), false);
   assert.strictEqual(shouldSendEmail(false, 3), true);
   assert.strictEqual(shouldSendEmail(false, 0), false);
+});
+
+test('resolvePeriod 자동: 최근 N일', () => {
+  const now = new Date('2026-12-15T18:00:00');
+  const p = resolvePeriod({ dateMode: 'auto', days: 2 }, now);
+  assert.equal(p.begin, '202612131800');
+  assert.equal(p.end, '202612151800');
+});
+
+test('resolvePeriod 직접 지정: 시작일 00:00 ~ 종료일 23:59', () => {
+  const p = resolvePeriod(
+    { dateMode: 'manual', beginDate: '2026-12-01', endDate: '2026-12-07' },
+    new Date('2026-12-15T18:00:00'));
+  assert.equal(p.begin, '202612010000');
+  assert.equal(p.end, '202612072359');
+});
+
+test('resolvePeriod 직접 지정: 7일 초과면 오류', () => {
+  assert.throws(() => resolvePeriod(
+    { dateMode: 'manual', beginDate: '2026-12-01', endDate: '2026-12-20' },
+    new Date('2026-12-15T18:00:00')), /최대 7일/);
+});
+
+test('resolvePeriod 직접 지정: 종료일이 빠르면 오류', () => {
+  assert.throws(() => resolvePeriod(
+    { dateMode: 'manual', beginDate: '2026-12-07', endDate: '2026-12-01' },
+    new Date('2026-12-15T18:00:00')), /빠릅니다/);
 });

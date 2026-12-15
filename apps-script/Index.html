@@ -70,7 +70,23 @@
         <input id="email" type="email">
       </div>
       <div>
-        <label for="days">조회 기간</label>
+        <label for="dateDiv">일자구분 (나라장터와 동일)</label>
+        <select id="dateDiv">
+          <option value="posted">공고게시일 기준</option>
+          <option value="opening">개찰일 기준</option>
+        </select>
+        <div class="hint">평소엔 공고게시일, 마감 임박 점검엔 개찰일</div>
+      </div>
+      <div>
+        <label for="dateMode">기간 방식</label>
+        <select id="dateMode">
+          <option value="auto">자동 (최근 며칠)</option>
+          <option value="manual">직접 기간 지정</option>
+        </select>
+        <div class="hint">자동 알림은 자동 방식이 맞아요</div>
+      </div>
+      <div>
+        <label for="days">조회 기간 (자동)</label>
         <select id="days">
           <option value="1">최근 1일</option>
           <option value="2">최근 2일</option>
@@ -78,11 +94,21 @@
           <option value="7">최근 7일</option>
         </select>
       </div>
+      <div>
+        <label for="beginDate">조회 시작일 (직접 지정)</label>
+        <input id="beginDate" type="date">
+      </div>
+      <div>
+        <label for="endDate">조회 종료일 (직접 지정)</label>
+        <input id="endDate" type="date">
+        <div class="hint">나라장터 API 제한으로 최대 7일까지</div>
+      </div>
     </div>
     <div class="row">
       <button id="saveBtn" type="button" class="secondary">설정 저장</button>
       <button id="runBtn" type="button">지금 공고 확인</button>
       <button id="autoBtn" type="button" class="secondary">자동 알림 켜기</button>
+      <button id="testMailBtn" type="button" class="secondary">테스트 메일 보내기</button>
       <span id="status"></span>
     </div>
   </section>
@@ -113,7 +139,7 @@ function formatPrice(price) {
 }
 function setStatus(text) { document.getElementById('status').textContent = text; }
 function setBusy(busy) {
-  ['saveBtn', 'runBtn', 'autoBtn'].forEach(function (id) {
+  ['saveBtn', 'runBtn', 'autoBtn', 'testMailBtn'].forEach(function (id) {
     document.getElementById(id).disabled = busy;
   });
 }
@@ -128,6 +154,10 @@ function render(data) {
   document.getElementById('kinds').value = s.kinds;
   document.getElementById('email').value = s.email;
   document.getElementById('days').value = String(s.days);
+  document.getElementById('dateDiv').value = s.dateDiv || 'posted';
+  document.getElementById('dateMode').value = s.dateMode || 'auto';
+  document.getElementById('beginDate').value = s.beginDate || '';
+  document.getElementById('endDate').value = s.endDate || '';
   document.getElementById('statTotal').textContent = data.rows.length;
   document.getElementById('statLast').textContent = data.lastLog
     ? '마지막 실행 ' + data.lastLog.at + ' · 조회 ' + data.lastLog.found +
@@ -169,7 +199,11 @@ function collectForm() {
     minPrice: document.getElementById('minPrice').value,
     kinds: document.getElementById('kinds').value,
     email: document.getElementById('email').value,
-    days: document.getElementById('days').value
+    days: document.getElementById('days').value,
+    dateDiv: document.getElementById('dateDiv').value,
+    dateMode: document.getElementById('dateMode').value,
+    beginDate: document.getElementById('beginDate').value,
+    endDate: document.getElementById('endDate').value
   };
 }
 function callServer(fnName, arg, doneText) {
@@ -207,6 +241,9 @@ document.getElementById('runBtn').addEventListener('click', function () {
       setStatus('오류: ' + error.message);
     })
     .saveSettingsFromWeb(collectForm());
+});
+document.getElementById('testMailBtn').addEventListener('click', function () {
+  callServer('sendTestEmailFromWeb', undefined, '테스트 메일을 보냈어요. 받은편지함을 확인해 주세요.');
 });
 document.getElementById('autoBtn').addEventListener('click', function () {
   callServer('enableAutoAlert', undefined, '자동 알림을 켰어요. 하루 2회 실행됩니다.');
