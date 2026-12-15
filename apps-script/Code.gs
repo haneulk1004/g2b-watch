@@ -144,8 +144,21 @@ function onOpen() {
     .addToUi();
 }
 
-function setup() {
+/**
+ * 웹앱·시간 트리거 실행에서는 '활성 시트'가 없을 수 있어,
+ * setup() 때 저장해 둔 시트 ID로 다시 연다.
+ */
+function getSpreadsheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('먼저 시트에서 확장 프로그램 > Apps Script를 열어 setup()을 한 번 실행해 주세요.');
+  return SpreadsheetApp.openById(id);
+}
+
+function setup() {
+  var ss = getSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
   var settings = ss.getSheetByName('설정') || ss.insertSheet('설정');
   if (settings.getLastRow() === 0) {
     settings.getRange(1, 1, 8, 2).setValues([
@@ -180,7 +193,8 @@ function setup() {
 }
 
 function readSettings() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('설정');
+  var sheet = getSpreadsheet().getSheetByName('설정');
+  if (!sheet) throw new Error('설정 시트가 없습니다. setup()을 먼저 실행해 주세요.');
   var values = sheet.getDataRange().getValues();
   var map = {};
   values.forEach(function (row) { if (row[0]) map[String(row[0]).trim()] = row[1]; });
@@ -238,8 +252,21 @@ function fetchWithRetry(url) {
   throw lastError;
 }
 
+/** 이메일 발송 경로만 따로 시험할 때 쓴다 (기준선 실행은 메일을 보내지 않으므로). */
+function sendTestEmail() {
+  var cfg = readSettings();
+  if (!cfg.email) throw new Error('알림 이메일이 설정되지 않았습니다.');
+  MailApp.sendEmail({
+    to: cfg.email,
+    subject: '[나라장터] 테스트 메일',
+    htmlBody: '<p>나라장터 맞춤 입찰공고 알림의 테스트 메일입니다. ' +
+      '이 메일이 보이면 자동 알림 발송 경로가 정상입니다.</p>'
+  });
+  return { sentTo: cfg.email };
+}
+
 function run() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = getSpreadsheet();
   var cfg = readSettings();
   var now = new Date();
   var begin = Utilities.formatDate(
@@ -269,7 +296,9 @@ function run() {
       existing[normalizeId(r[0], r[1])] = true;
     });
   }
-  var isFirstRun = Object.keys(existing).length === 0;
+  var props = PropertiesService.getScriptProperties();
+  // 샘플 가상 행이 있어도 첫 실제 실행은 기준선만 쌓는다
+  var isFirstRun = !props.getProperty('BASELINE_DONE');
   var newRows = filtered.filter(function (r) { return !existing[normalizeId(r.bidNo, r.ord)]; });
   newRows.sort(function (a, b) { return String(b.posted).localeCompare(String(a.posted)); });
 
@@ -290,6 +319,7 @@ function run() {
     }
   }
 
+  if (isFirstRun && errors.length === 0) props.setProperty('BASELINE_DONE', '1');
   var log = ss.getSheetByName('실행로그');
   log.appendRow([
     Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
