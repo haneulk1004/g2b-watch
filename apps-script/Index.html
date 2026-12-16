@@ -53,7 +53,7 @@
       </div>
       <div>
         <label for="minPrice">최소 추정가격 (원)</label>
-        <input id="minPrice" type="number" min="0" step="1000000">
+        <input id="minPrice" type="text" inputmode="numeric" placeholder="예: 20,000,000">
       </div>
       <div>
         <label for="kinds">업무구분</label>
@@ -134,6 +134,11 @@
 
 <script>
 'use strict';
+function formatThousands(value) {
+  var digits = String(value == null ? '' : value).replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('ko-KR');
+}
 function formatPrice(price) {
   var n = Number(price);
   return (!price || isNaN(n)) ? '-' : n.toLocaleString('ko-KR') + '원';
@@ -151,7 +156,7 @@ function render(data) {
   document.getElementById('serviceKey').value = '';
   document.getElementById('keywords').value = s.keywords;
   document.getElementById('excludes').value = s.excludes;
-  document.getElementById('minPrice').value = s.minPrice;
+  document.getElementById('minPrice').value = formatThousands(s.minPrice);
   document.getElementById('kinds').value = s.kinds;
   document.getElementById('email').value = s.email;
   document.getElementById('days').value = String(s.days);
@@ -197,7 +202,7 @@ function collectForm() {
     serviceKey: document.getElementById('serviceKey').value,
     keywords: document.getElementById('keywords').value,
     excludes: document.getElementById('excludes').value,
-    minPrice: document.getElementById('minPrice').value,
+    minPrice: document.getElementById('minPrice').value.replace(/[^0-9]/g, ''),
     kinds: document.getElementById('kinds').value,
     email: document.getElementById('email').value,
     days: document.getElementById('days').value,
@@ -248,6 +253,9 @@ document.getElementById('testMailBtn').addEventListener('click', function () {
 });
 document.getElementById('autoBtn').addEventListener('click', function () {
   callServer('enableAutoAlert', undefined, '자동 알림을 켰어요. 하루 2회 실행됩니다.');
+});
+document.getElementById('minPrice').addEventListener('input', function (event) {
+  event.target.value = formatThousands(event.target.value);
 });
 callServer('getDashboardData', undefined, '');
 </script>
